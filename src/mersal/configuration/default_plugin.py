@@ -106,6 +106,7 @@ class DefaultPlugin(Plugin):
             lambda config: DeadletterQueueErrorHandler(
                 transport=config.get(Transport),  # type: ignore[type-abstract]
                 error_queue_name=config.get(RetryStrategySettings).error_queue_name,
+                error_details_max_bytes=config.get(RetryStrategySettings).error_details_max_bytes,
             ),
         )
         self._register_default_dependency_if_needed(
