@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+from .error_handling.deadletter_queue_error_handler import DEFAULT_ERROR_DETAILS_MAX_BYTES
+
 __all__ = ("RetryStrategySettings",)
 
 
@@ -7,6 +9,10 @@ __all__ = ("RetryStrategySettings",)
 class RetryStrategySettings:
     error_queue_name: str = "error"
     max_no_of_retries: int = 5
+    error_details_max_bytes: int | None = DEFAULT_ERROR_DETAILS_MAX_BYTES
+    """Cap on the UTF-8 size of the ``error_details`` header a deadlettered message
+    carries. The default suits the strictest common broker (GCP Pub/Sub allows 1024
+    bytes per attribute). ``None`` disables the cap."""
     error_tracking_max_age_seconds: float = 1800.0
     """Evict a tracked message's error history once this long has passed since its last
     registered error, regardless of whether `clean_up` was ever called for it.

@@ -154,6 +154,8 @@ The default implementation (`DeadletterQueueErrorHandler`) sends failed messages
 
 The error handler adds the exception details to the message headers before forwarding it, making it easier to diagnose issues.
 
+The ``error_details`` header is capped at 1024 bytes of UTF-8 by default. A longer value is cut and ends with ``... [truncated]``. Brokers limit header sizes, and GCP Pub/Sub rejects any attribute value over 1024 bytes. Without the cap, the send to the error queue fails and the message is redelivered forever. Change the cap with ``RetryStrategySettings(error_details_max_bytes=...)``, or pass ``None`` to turn it off on a broker without such a limit. The full exception is always in the logs.
+
 Examples
 ^^^^^^^^^
 
