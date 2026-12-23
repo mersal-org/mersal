@@ -77,6 +77,16 @@ Internal Implementation
 
 Once the outgoing messages are persisted in the outbox. A relay checks the outbox at a fixed interval for any stored messages (currently set at 1 second).
 
+When it finds messages, the relay sends them in batches until the outbox is empty. A message that fails to send stays in the outbox to be retried, without holding back or resending the others in its batch.
+
+Several apps can share the same outbox. :class:`SQLAlchemyOutboxStorage <mersal.sqlalchemy.sqlalchemy_outbox_storage.SQLAlchemyOutboxStorage>` locks the rows of a batch while they're being sent, so other apps skip them, and deletes the ones that were sent. Delivery is still *at least once*: a crash right after sending a message causes it to be sent again, so message handling should be idempotent.
+
+It retries a failing message with a delay that doubles after each failure, up to ``max_retry_delay`` (5 minutes by default). After ``max_attempts`` failures (100 by default, a little under 8 hours) it gives up: ``outbox.message.gave_up`` is logged and the row is kept with ``next_attempt_at`` set to ``NULL``. Once the cause is fixed, make such messages available again with:
+
+.. code-block:: sql
+
+    UPDATE outbox SET attempts = 0, next_attempt_at = now() WHERE next_attempt_at IS NULL;
+
 Ref :footcite:p:`2021:khononov` and :footcite:p:`microservices.io:outbox` discuss the implementation and alternatives. One alternative is a push based relay. This type of relay needs to be supported by the database.
 
 Road Map

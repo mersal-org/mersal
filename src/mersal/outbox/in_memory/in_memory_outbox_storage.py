@@ -1,9 +1,10 @@
 from collections.abc import Sequence
-from random import randint
+from itertools import count
 
 from mersal.outbox.outbox_message import OutboxMessage
 from mersal.outbox.outbox_message_batch import OutboxMessageBatch
 from mersal.outbox.outbox_storage import OutboxStorage
+from mersal.serialization import MessageHeadersSerializer
 from mersal.transport import OutgoingMessage, TransactionContext
 
 __all__ = ("InMemoryOutboxStorage",)
@@ -12,7 +13,8 @@ __all__ = ("InMemoryOutboxStorage",)
 class InMemoryOutboxStorage(OutboxStorage):
     def __init__(self) -> None:
         self._store: dict[int, OutboxMessage] = {}
-        self._forwarded: set[int] = set()
+        self._ids = count(1)
+        self.headers_serializer: MessageHeadersSerializer
 
     async def save(
         self,
@@ -20,7 +22,7 @@ class InMemoryOutboxStorage(OutboxStorage):
         transaction_context: TransactionContext,
     ) -> None:
         for message in outgoing_messages:
-            _id = randint(1, 1000000)
+            _id = next(self._ids)
             self._store[_id] = OutboxMessage(
                 outbox_message_id=_id,
                 destination_address=message.destination_address,
@@ -29,16 +31,22 @@ class InMemoryOutboxStorage(OutboxStorage):
             )
 
     async def get_next_message_batch(self) -> OutboxMessageBatch:
-        messages_in_batch = []
-        unsent_messages_keys = [x for x in self._store if x not in self._forwarded]
-        messages_in_batch = [self._store[x] for x in unsent_messages_keys]
+        batch = list(self._store.values())
 
-        async def completion() -> None:
-            self._forwarded.union(set(unsent_messages_keys))
+        async def settle(sent: Sequence[OutboxMessage], failed: Sequence[OutboxMessage]) -> Sequence[OutboxMessage]:
+            for message in sent:
+                if message.outbox_message_id is not None:
+                    self._store.pop(message.outbox_message_id, None)
+            for message in failed:
+                message.attempts += 1
+            return []
+
+        async def complete() -> None:
+            _ = await settle(batch, [])
 
         async def close() -> None:
             pass
 
-        return OutboxMessageBatch(messages_in_batch, completion, close)
+        return OutboxMessageBatch(batch, complete, close, settle)
 
     async def __call__(self) -> None: ...

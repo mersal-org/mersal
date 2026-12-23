@@ -27,6 +27,9 @@ class OutboxMessage:
     https://github.com/mersal-org/mersal/issues/17
     """
 
+    attempts: int = 0
+    "Number of times sending the message has failed so far."
+
     def transport_message(self) -> TransportMessage:
         """Converts the message back to a TransportMessage."""
         return TransportMessage(self.body, self.headers)
