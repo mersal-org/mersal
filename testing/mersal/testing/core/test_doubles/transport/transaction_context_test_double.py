@@ -9,6 +9,7 @@ __all__ = ("TransactionContextTestDouble",)
 class TransactionContextTestDouble:
     def __init__(self) -> None:
         self.items: dict[str | type, Any] = {}
+        self._commit_calls = 0
         self._completion_calls = 0
         self._close_calls = 0
         self._set_result_commit: list[bool] = []
@@ -35,6 +36,9 @@ class TransactionContextTestDouble:
     def set_result(self, commit: bool, ack: bool) -> None:
         self._set_result_commit.append(commit)
         self._set_result_ack.append(ack)
+
+    async def commit(self) -> None:
+        self._commit_calls += 1
 
     async def complete(self) -> None:
         self._completion_calls += 1

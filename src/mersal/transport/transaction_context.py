@@ -37,6 +37,14 @@ class TransactionContext(Protocol):
 
     def set_result(self, commit: bool, ack: bool) -> None: ...
 
+    async def commit(self) -> None:
+        """Run the commit actions now, instead of leaving them to `complete`.
+
+        Raises if one of them fails, without acking or nacking, so the caller can still
+        decide the outcome with `set_result`.
+        """
+        ...
+
     async def complete(self) -> None: ...
 
     async def close(self) -> None: ...

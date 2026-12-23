@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from functools import partial
 
 import anyio
@@ -13,6 +14,7 @@ from mersal.outbox.plugin import OutboxPlugin
 from mersal.persistence.in_memory.in_memory_message_tracker import (
     InMemoryMessageTracker,
 )
+from mersal.retry import RetryStrategySettings
 from mersal.testing.core.message_handlers.message_handler_that_counts import (
     MessageHandlerThatCounts,
 )
@@ -24,10 +26,13 @@ from mersal.testing.core.messages import BasicMessageA, BasicMessageB
 from mersal.testing.core.test_doubles.outbox.outbox_storage_test_double import (
     OutboxStorageTestDouble,
 )
+from mersal.testing.core.test_doubles.unit_of_work.unit_of_work_test_helper import UnitOfWorkTestHelper
+from mersal.transport import OutgoingMessage, TransactionContext
 from mersal.transport.in_memory import InMemoryNetwork
 from mersal.transport.in_memory.in_memory_transport_plugin import (
     InMemoryTransportPluginConfig,
 )
+from mersal.unit_of_work import UnitOfWorkConfig
 
 __all__ = ("TestOutboxIntegration",)
 
@@ -83,3 +88,49 @@ class TestOutboxIntegration:
             assert handler_for_message_a.count == 1
             assert handler_for_message_b.count == 1
             stop.set()
+
+    async def test_message_is_deadlettered_when_the_outbox_cannot_be_saved(self):
+        class FailingOutboxStorage(OutboxStorageTestDouble):
+            async def save(
+                self, outgoing_messages: Sequence[OutgoingMessage], transaction_context: TransactionContext
+            ) -> None:
+                raise PermissionError("permission denied for table outbox")
+
+        network = InMemoryNetwork()
+        activator = BuiltinHandlerActivator()
+        handled = 0
+
+        def handler_factory(_, mersal):
+            nonlocal handled
+            handled += 1
+            return MessageHandlerThatSendsLocalMessages(mersal=mersal)
+
+        activator.register(MessageThatSendsMultipleMessages, handler_factory)
+        uow = UnitOfWorkTestHelper()
+        app = Mersal(
+            "m1",
+            activator,
+            plugins=[
+                InMemoryTransportPluginConfig(network, "test-queue").plugin,
+                OutboxPlugin(OutboxConfig(storage=FailingOutboxStorage())),
+                UnitOfWorkConfig(
+                    uow_factory=uow.uow_factory,
+                    commit_action=uow.commit_action,
+                    rollback_action=uow.rollback_action,
+                    close_action=uow.close_action,
+                    commit_with_transaction=True,
+                ).plugin,
+            ],
+            retry_strategy_settings=RetryStrategySettings(error_queue_name="error", max_no_of_retries=3),
+        )
+
+        async with app:
+            await app.send_local(MessageThatSendsMultipleMessages(sent_messages=[BasicMessageA()]))
+            await anyio.sleep(0.5)
+
+        assert handled == 3
+        assert (uow.committed, uow.closed) == (0, 3)
+        deadlettered = network.get_next("error")
+        assert deadlettered
+        assert "permission denied" in deadlettered.headers["error_details"]
+        assert network.get_next("error") is None

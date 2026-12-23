@@ -350,6 +350,53 @@ class TestDefaultRetryStrategy:
         assertion_helper.assert_committed(False)
         assertion_helper.assert_ack(True)
 
+    @pytest.mark.parametrize("maximum_no_of_failures", [1, 2])
+    async def test_failing_commit_is_handled_like_a_failing_handler(
+        self,
+        maximum_no_of_failures: int,
+        run_subject_process,
+        assert_message_in_error_queue,
+        transaction_context: DefaultTransactionContext,
+        message_id: uuid.UUID,
+        error_tracker: ErrorTrackerTestDouble,
+        assert_error_tracker,
+    ):
+        async def fail(_):
+            raise ValueError()
+
+        async def next_step():
+            pass
+
+        transaction_context.on_commit(fail)
+        assertion_helper = TransactionContextAssertionHelper(transaction_context)
+        await run_subject_process(next_step, maximum_no_of_failures=maximum_no_of_failures)
+
+        deadlettered = maximum_no_of_failures == 1
+        await assert_error_tracker(deadlettered, [ValueError()])
+        assert (message_id in error_tracker.clean_up_spy) is deadlettered
+        assert_message_in_error_queue(deadlettered, message_id)
+        assertion_helper.assert_committed(False)
+        assertion_helper.assert_ack(deadlettered)
+
+    async def test_acks_a_committed_message_when_cleaning_up_errors_fails(
+        self,
+        run_subject_process,
+        assertion_helper: TransactionContextAssertionHelper,
+        error_tracker: ErrorTrackerTestDouble,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        async def fail(_):
+            raise ValueError()
+
+        async def next_step():
+            pass
+
+        monkeypatch.setattr(error_tracker, "clean_up", fail)
+        await run_subject_process(next_step)
+
+        assertion_helper.assert_committed(True)
+        assertion_helper.assert_ack(True)
+
     async def test_aggregates_exceptions_when_sending_to_deadletter_queue(
         self,
         run_subject_process,

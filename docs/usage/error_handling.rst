@@ -31,6 +31,8 @@ Mersal comes with a default error handling strategy that provides these key capa
 
 The default retry strategy is implemented in the ``DefaultRetryStrategy`` class, which creates a ``DefaultRetryStep`` in the message processing pipeline.
 
+Committing the message's :class:`TransactionContext <.transport.TransactionContext>` is part of handling it. If the commit fails (e.g. a :doc:`unit of work </usage/unit_of_work>` can't be committed or the :doc:`outbox </usage/outbox>` can't be saved), it counts as a failure of the message, exactly like an exception raised by a handler.
+
 Customizing Error Handling
 """""""""""""""""""""""""""
 

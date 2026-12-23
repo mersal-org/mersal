@@ -64,6 +64,10 @@ class DefaultTransactionContext(TransactionContext):
     def on_error(self, action: Callable[[Exception], None]) -> None:
         self._on_error_actions.append(action)
 
+    async def commit(self) -> None:
+        # Invoked actions are removed, so `complete` doesn't run them again.
+        await self._invoke_committed_actions()
+
     async def complete(self) -> None:
         if self._must_commit is None or self._must_ack is None:
             raise InvalidTransactioContextStateError(

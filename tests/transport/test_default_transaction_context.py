@@ -123,6 +123,35 @@ class TestDefaultTransactionContext:
 
         assert events == ["nack", "close"]
 
+    async def test_commit_ahead_of_complete(self, default_subject_actions):
+        subject = DefaultTransactionContext()
+        events: list[str] = []
+        default_subject_actions(subject, events)
+
+        async with subject:
+            await subject.commit()
+            assert events == ["commit"]
+            subject.set_result(commit=True, ack=True)
+            await subject.complete()
+
+        assert events == ["commit", "ack", "close"]
+
+    @pytest.mark.parametrize("ack", [True, False])
+    async def test_failure_on_commit_ahead_of_complete_leaves_the_result_open(self, ack: bool, default_subject_actions):
+        subject = DefaultTransactionContext()
+        events: list[str] = []
+        subject.on_commit(action_maker_with_failure(events, "commit", should_raise=True))
+        default_subject_actions(subject, events)
+
+        async with subject:
+            with pytest.raises(MersalExceptionError):
+                await subject.commit()
+            assert events == []
+            subject.set_result(commit=False, ack=ack)
+            await subject.complete()
+
+        assert events == ["rollback", "ack" if ack else "nack", "close"]
+
     async def test_failure_on_rollback(self):
         subject = DefaultTransactionContext()
         events: list[str] = []

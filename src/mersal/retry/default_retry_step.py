@@ -43,8 +43,9 @@ class DefaultRetryStep(RetryStep):
 
         try:
             await next_step()
-            transaction_context.set_result(commit=True, ack=True)
-            await self.error_tracker.clean_up(message_id)
+            # Committed here, rather than when the worker completes the transaction, so
+            # that a failing commit is retried and deadlettered like a failing handler.
+            await transaction_context.commit()
         except Exception as e:
             if self.pdb_on_exception:
                 pdb.post_mortem(sys.exc_info()[2])
@@ -65,6 +66,16 @@ class DefaultRetryStep(RetryStep):
                 transaction_context.set_result(commit=False, ack=True)
             else:
                 transaction_context.set_result(commit=False, ack=False)
+            return
+
+        transaction_context.set_result(commit=True, ack=True)
+        try:
+            await self.error_tracker.clean_up(message_id)
+        except Exception:
+            # The message is already committed, so it must still be acked.
+            self.logger.exception(
+                "retry.clean_up.error", message=transport_message.message_label, message_id=message_id
+            )
 
     async def _handle_poisonous_message(
         self,
