@@ -378,6 +378,48 @@ class TestDefaultRetryStrategy:
         assertion_helper.assert_committed(False)
         assertion_helper.assert_ack(deadlettered)
 
+    @pytest.mark.parametrize("failure", ["final_attempt", "fail_fast", "commit"])
+    async def test_nacks_when_the_error_handler_throws(
+        self,
+        failure: Literal["final_attempt", "fail_fast", "commit"],
+        subject: DefaultRetryStep,
+        incoming_step_context: IncomingStepContext,
+        transaction_context: DefaultTransactionContext,
+        error_handler: DeadletterQueueErrorHandler,
+        error_tracker: ErrorTrackerTestDouble,
+        fail_fast_checker: DefaultFailFastChecker,
+        message_id: uuid.UUID,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        """Otherwise the message is neither acked nor nacked: it's lost, or stuck with the consumer."""
+
+        async def fail(*_):
+            raise ValueError()
+
+        async def succeed():
+            pass
+
+        async def failing_error_handler(*_):
+            raise ConnectionError("error queue unavailable")
+
+        monkeypatch.setattr(error_handler, "handle_poison_message", failing_error_handler)
+        error_tracker.maximum_failure_times = 2 if failure == "fail_fast" else 1
+        fail_fast_checker.fail_fast_exceptions = [ValueError] if failure == "fail_fast" else []
+        if failure == "commit":
+            transaction_context.on_commit(fail)
+        assertion_helper = TransactionContextAssertionHelper(transaction_context)
+
+        # As the worker does, the context is closed without being completed
+        async with transaction_context:
+            with pytest.raises(ConnectionError):
+                await subject(incoming_step_context, succeed if failure == "commit" else fail)
+
+        assertion_helper.assert_committed(False)
+        assertion_helper.assert_ack(False)
+        # Kept, so that deadlettering is tried again on the next delivery
+        assert await error_tracker.has_failed_too_many_times(message_id)
+        assert message_id not in error_tracker.clean_up_spy
+
     async def test_acks_a_committed_message_when_cleaning_up_errors_fails(
         self,
         run_subject_process,
