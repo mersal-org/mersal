@@ -48,15 +48,17 @@ dev = [
   { include-group = "test" },
 ]
 docs = [
-    "furo",
-    "sphinx",
-    "sphinx-autobuild",
-    "sphinx-copybutton",
-    "sphinx-design",
-    "sphinxcontrib-bibtex",
-    "sphinxcontrib-mermaid",
-    "sphinx-paramlinks",
-    "sphinx-togglebutton",
+    # Docs are only built on the version in .python-version. Sphinx releases supporting
+    # Python < 3.13 cap docutils below 0.23, which has known vulnerabilities.
+    "furo; python_version >= '3.13'",
+    "sphinx; python_version >= '3.13'",
+    "sphinx-autobuild; python_version >= '3.13'",
+    "sphinx-copybutton; python_version >= '3.13'",
+    "sphinx-design; python_version >= '3.13'",
+    "sphinxcontrib-bibtex; python_version >= '3.13'",
+    "sphinxcontrib-mermaid; python_version >= '3.13'",
+    "sphinx-paramlinks; python_version >= '3.13'",
+    "sphinx-togglebutton; python_version >= '3.13'",
     'mersal',
     'sqlalchemy[asyncio]',
     'mersal_msgspec',
