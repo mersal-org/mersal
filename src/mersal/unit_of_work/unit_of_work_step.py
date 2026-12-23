@@ -61,7 +61,12 @@ class UnitOfWorkStep(IncomingStep):
             async def _close_action(_: TransactionContext) -> None:
                 await close_action()
 
+            async def _rollback_action(_: TransactionContext) -> None:
+                await self._rollback_action(message_context, uow)
+
             transaction_context.on_commit(_action)
+            # Only invoked if the commit fails
+            transaction_context.on_rollback(_rollback_action)
             transaction_context.on_close(_close_action)
 
     async def _rollback(self, message_context: MessageContext, uow: Any) -> None:

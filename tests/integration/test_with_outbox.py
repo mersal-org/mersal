@@ -129,7 +129,7 @@ class TestOutboxIntegration:
             await anyio.sleep(0.5)
 
         assert handled == 3
-        assert (uow.committed, uow.closed) == (0, 3)
+        assert (uow.committed, uow.rollbacked, uow.closed) == (0, 3, 3)
         deadlettered = network.get_next("error")
         assert deadlettered
         assert "permission denied" in deadlettered.headers["error_details"]
