@@ -51,7 +51,7 @@ repos:
     rev: 1.7.0
     hooks:
       - id: interrogate
-        args: [tests]
+        args: [--config, pyproject.toml, tests]
   - repo: local
     hooks:
       - id: ty
