@@ -79,7 +79,9 @@ Once the outgoing messages are persisted in the outbox. A relay checks the outbo
 
 When it finds messages, the relay sends them in batches until the outbox is empty. A message that fails to send stays in the outbox to be retried, without holding back or resending the others in its batch.
 
-Several apps can share the same outbox. :class:`SQLAlchemyOutboxStorage <mersal.sqlalchemy.sqlalchemy_outbox_storage.SQLAlchemyOutboxStorage>` locks the rows of a batch while they're being sent, so other apps skip them, and deletes the ones that were sent. Delivery is still *at least once*: a crash right after sending a message causes it to be sent again, so message handling should be idempotent.
+Several apps can share the same outbox. :class:`SQLAlchemyOutboxStorage <mersal.sqlalchemy.sqlalchemy_outbox_storage.SQLAlchemyOutboxStorage>` claims the messages of a batch before sending them, so other apps skip them, and deletes the ones that were sent. No database transaction is open while sending. If the app crashes before finishing a batch, its messages become available again after ``claim_timeout`` (2 minutes by default). This must be longer than the transport can take to send a message; otherwise another app may send it too.
+
+Delivery is still *at least once*: a crash right after sending a message causes it to be sent again, so message handling should be idempotent.
 
 It retries a failing message with a delay that doubles after each failure, up to ``max_retry_delay`` (5 minutes by default). After ``max_attempts`` failures (100 by default, a little under 8 hours) it gives up: ``outbox.message.gave_up`` is logged and the row is kept with ``next_attempt_at`` set to ``NULL``. Once the cause is fixed, make such messages available again with:
 

@@ -34,7 +34,8 @@ class OutboxStorage(Protocol):
         """Provide the next messages stored in the outbox, or an empty batch if there are none.
 
         Several apps can share a storage, so messages in a batch shouldn't be provided to
-        another caller until the batch is closed. Completed messages must not be provided
+        another caller until the batch is closed. A storage may stop waiting for a batch
+        after some time, in case the app sending it crashed. Completed messages must not be provided
         again, while failed ones should be, until the storage gives up on them.
         """
         ...
