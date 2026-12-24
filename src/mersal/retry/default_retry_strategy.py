@@ -17,12 +17,16 @@ class DefaultRetryStrategy(RetryStrategy):
         fail_fast_checker: FailFastChecker,
         logger: Logger,
         pdb_on_exception: bool = False,
+        retry_delay: float = 0,
+        max_retry_delay: float = 30,
     ) -> None:
         self.error_tracker = error_tracker
         self.error_handler = error_handler
         self.fail_fast_checker = fail_fast_checker
         self.logger = logger
         self.pdb_on_exception = pdb_on_exception
+        self.retry_delay = retry_delay
+        self.max_retry_delay = max_retry_delay
 
     def get_retry_step(self) -> DefaultRetryStep:
         return DefaultRetryStep(
@@ -31,4 +35,6 @@ class DefaultRetryStrategy(RetryStrategy):
             self.fail_fast_checker,
             self.pdb_on_exception,
             logger=self.logger,
+            retry_delay=self.retry_delay,
+            max_retry_delay=self.max_retry_delay,
         )

@@ -7,6 +7,8 @@ T = TypeVar("T")
 
 STEP_EXECUTION_COUNT_KEY = "step_execution_count"
 RETRY_ATTEMPTS_KEY = "retry_attempts"
+WORKER_STOPPING_KEY = "worker_stopping"
+"""Key of an `anyio.Event` that is set once the worker handling the message is stopping."""
 
 
 class StepContext:

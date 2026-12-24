@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from contextlib import nullcontext
 from functools import partial
 
 import pytest
@@ -151,6 +152,35 @@ class TestDefaultTransactionContext:
             await subject.complete()
 
         assert events == ["rollback", "ack" if ack else "nack", "close"]
+
+    @pytest.mark.parametrize("complete", [True, False])
+    @pytest.mark.parametrize("failing", [None, "rollback", "before_nack"])
+    async def test_before_nack(self, failing: str | None, complete: bool):
+        subject = DefaultTransactionContext()
+        events: list[str] = []
+        subject.on_nack(action_maker_with_failure(events, "nack"))
+        subject.on_rollback(action_maker_with_failure(events, "rollback", failing == "rollback"))
+        subject.before_nack(action_maker_with_failure(events, "before_nack", failing == "before_nack"))
+
+        async with subject:
+            if complete:
+                subject.set_result(commit=False, ack=False)
+                with pytest.raises(MersalExceptionError) if failing == "rollback" else nullcontext():
+                    await subject.complete()
+
+        assert events == [x for x in ("rollback", "before_nack", "nack") if x != failing]
+
+    async def test_before_nack_is_not_invoked_when_acked(self, default_subject_actions):
+        subject = DefaultTransactionContext()
+        events: list[str] = []
+        default_subject_actions(subject, events)
+        subject.before_nack(action_maker_with_failure(events, "before_nack"))
+        subject.set_result(commit=False, ack=True)
+
+        async with subject:
+            await subject.complete()
+
+        assert events == ["rollback", "ack", "close"]
 
     async def test_failure_on_rollback(self):
         subject = DefaultTransactionContext()

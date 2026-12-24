@@ -297,8 +297,8 @@ Then, in :file:`main.py`, register that one instead:
 
 Nothing else changes - no retry configuration, no error queue setup. Mersal's
 defaults (:class:`RetryStrategySettings <mersal.retry.RetryStrategySettings>`)
-already give every app 5 attempts per message before moving it to a queue
-named ``"error"``:
+already give every app 5 attempts per message, waiting longer after each one,
+before moving it to a queue named ``"error"``:
 
 Start the worker, then send the price update from the second terminal just
 like before:
@@ -325,7 +325,8 @@ Back in the worker's terminal:
 
 Notice that accounting logs the price change just fine - it's a completely
 separate subscriber, so notifications failing and retrying has no effect on
-it whatsoever. Press Ctrl+C to stop the process once the retries are done.
+it whatsoever. Press Ctrl+C to stop the process once the retries are done,
+after about 15 seconds.
 
 .. dropdown:: What's actually in .mersal-quickstart/error/
 

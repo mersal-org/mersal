@@ -1,3 +1,4 @@
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -11,7 +12,9 @@ from notify_wishlist_users_handler import (
 from record_price_change_handler import RecordPriceChangeHandler
 from update_price_message_handler import UpdateProductPriceHandler
 
+from mersal.core.app import Mersal
 from mersal.persistence.in_memory import InMemorySubscriptionStore
+from mersal.retry import RetryStrategySettings
 
 __all__ = (
     "test_failing_handler_ends_up_in_the_error_queue",
@@ -50,7 +53,12 @@ async def test_price_drop_notifies_wishlisted_users(tmp_path: Path, capsys: pyte
     assert "Logged price change for product-42" in out
 
 
-async def test_failing_handler_ends_up_in_the_error_queue(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+async def test_failing_handler_ends_up_in_the_error_queue(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+):
+    # The default delays add up to 15 seconds
+    settings = RetryStrategySettings(retry_delay=0.01)
+    monkeypatch.setattr("main.Mersal", partial(Mersal, retry_strategy_settings=settings))
     subscription_store = InMemorySubscriptionStore()
 
     catalog_app, catalog_activator = make_mersal_app("catalog", tmp_path, subscription_store)

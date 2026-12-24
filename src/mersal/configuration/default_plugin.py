@@ -131,6 +131,8 @@ class DefaultPlugin(Plugin):
                 fail_fast_checker=config.get(FailFastChecker),  # type: ignore[type-abstract]
                 logger=config.get(Logger),  # type: ignore[type-abstract]
                 pdb_on_exception=self.pdb_on_exception,
+                retry_delay=config.get(RetryStrategySettings).retry_delay,
+                max_retry_delay=config.get(RetryStrategySettings).max_retry_delay,
             ),
         )
         self._register_default_dependency_if_needed(

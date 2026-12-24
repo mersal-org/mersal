@@ -11,6 +11,7 @@ import anyio.lowlevel
 from anyio import CancelScope
 
 from mersal.pipeline import IncomingStepContext, PipelineInvoker
+from mersal.pipeline.step_context import WORKER_STOPPING_KEY
 from mersal.transport import (
     DefaultTransactionContextWithOwningApp,
     TransactionContext,
@@ -53,6 +54,7 @@ class AnyioWorker:
         self._backoff_strategy = backoff_strategy if backoff_strategy is not None else DefaultWorkerBackoffStrategy()
         self._stop_grace_period = stop_grace_period
         self._shielded_scopes: set[CancelScope] = set()
+        self._stopping: anyio.Event | None = None
         self.last_heartbeat: float | None = None
 
     @property
@@ -68,6 +70,8 @@ class AnyioWorker:
 
     async def _stop(self) -> None:
         self._running = False
+        if self._stopping:
+            self._stopping.set()
         if self._cancel_scope:
             self._cancel_scope.cancel()
         if self._stop_grace_period is not None:
@@ -88,6 +92,7 @@ class AnyioWorker:
             stop_grace_period=self._stop_grace_period,
             backoff_strategy=type(self._backoff_strategy).__name__,
         )
+        self._stopping = anyio.Event()
         self._exit_stack = AsyncExitStack()
         self._parallelism_limiter = anyio.Semaphore(self._max_parallelism)
         self._processing_tg = anyio.create_task_group()
@@ -186,6 +191,7 @@ class AnyioWorker:
         try:
             AmbientContext().current = transaction_context
             step_context = IncomingStepContext(message, transaction_context)
+            step_context.save_keys(WORKER_STOPPING_KEY, self._stopping)
             await self.pipeline_invoker(step_context)
             try:
                 await transaction_context.complete()

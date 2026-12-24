@@ -23,6 +23,7 @@ class DefaultTransactionContext(TransactionContext):
         self._on_rollback_actions: list[AsyncTransactionContextCallable] = []
         self._on_ack_actions: list[AsyncTransactionContextCallable] = []
         self._on_nack_actions: list[AsyncTransactionContextCallable] = []
+        self._before_nack_actions: list[AsyncTransactionContextCallable] = []
         self._on_closed_actions: list[AsyncTransactionContextCallable] = []
         self._on_error_actions: list[Callable[[Exception], None]] = []
         self._must_commit: bool | None = None
@@ -56,6 +57,10 @@ class DefaultTransactionContext(TransactionContext):
     def on_nack(self, action: AsyncTransactionContextCallable) -> None:
         self._raise_exception_if_completed()
         self._on_nack_actions.append(action)
+
+    def before_nack(self, action: AsyncTransactionContextCallable) -> None:
+        self._raise_exception_if_completed()
+        self._before_nack_actions.append(action)
 
     def on_close(self, action: AsyncTransactionContextCallable) -> None:
         self._raise_exception_if_completed()
@@ -143,6 +148,10 @@ class DefaultTransactionContext(TransactionContext):
         await self._invoke_actions(self._on_ack_actions)
 
     async def _invoke_nack_actions(self) -> None:
+        try:
+            await self._invoke_actions(self._before_nack_actions)
+        except Exception as e:  # noqa: BLE001
+            self._invoke_on_error_actions(e)
         await self._invoke_actions(self._on_nack_actions)
 
     async def _invoke_closed_actions(self) -> None:

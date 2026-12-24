@@ -31,6 +31,13 @@ class TransactionContext(Protocol):
 
     def on_nack(self, action: AsyncTransactionContextCallable) -> None: ...
 
+    def before_nack(self, action: AsyncTransactionContextCallable) -> None:
+        """Run `action` right before the nack actions, and after any rollback.
+
+        It isn't run if the message is acked. If it fails, the message is still nacked.
+        """
+        ...
+
     def on_close(self, action: AsyncTransactionContextCallable) -> None: ...
 
     def on_error(self, action: Callable[[Exception], None]) -> None: ...

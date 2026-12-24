@@ -8,6 +8,7 @@ from anyio import sleep
 from mersal.activation import BuiltinHandlerActivator
 from mersal.core.app import Mersal
 from mersal.plugins import generic_registration_plugin
+from mersal.retry import RetryStrategySettings
 from mersal.testing.core.message_handlers.message_handler_that_throws import (
     MessageHandlerThatThrows,
 )
@@ -58,6 +59,7 @@ class TestAppIntegration:
             error_tracker=error_tracker,
             plugins=plugins,
             fail_fast_exceptions=[SpecialException],
+            retry_strategy_settings=RetryStrategySettings(retry_delay=0),
         )
         await app.start()
         await sleep(1)

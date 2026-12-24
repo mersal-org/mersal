@@ -9,6 +9,17 @@ __all__ = ("RetryStrategySettings",)
 class RetryStrategySettings:
     error_queue_name: str = "error"
     max_no_of_retries: int = 5
+    retry_delay: float = 1.0
+    """Seconds to wait before a failed message is retried, doubling with each failure.
+
+    With the default `max_no_of_retries`, the defaults ride out an outage of about 15
+    seconds. ``0`` retries immediately.
+
+    The wait takes up one of the app's `max_parallelism` slots, so that an outage
+    affecting every message slows the app down, rather than deadlettering its backlog.
+    """
+    max_retry_delay: float = 30.0
+    """Upper limit of the delay before retrying a failed message, in seconds."""
     error_details_max_bytes: int | None = DEFAULT_ERROR_DETAILS_MAX_BYTES
     """Cap on the UTF-8 size of the ``error_details`` header a deadlettered message
     carries. The default suits the strictest common broker (GCP Pub/Sub allows 1024

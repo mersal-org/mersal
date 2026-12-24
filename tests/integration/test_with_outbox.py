@@ -121,7 +121,7 @@ class TestOutboxIntegration:
                     commit_with_transaction=True,
                 ).plugin,
             ],
-            retry_strategy_settings=RetryStrategySettings(error_queue_name="error", max_no_of_retries=3),
+            retry_strategy_settings=RetryStrategySettings(error_queue_name="error", max_no_of_retries=3, retry_delay=0),
         )
 
         async with app:

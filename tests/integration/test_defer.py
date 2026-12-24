@@ -11,6 +11,7 @@ from mersal.exceptions import DeferralNotSupportedError
 from mersal.messages import MessageHeaders
 from mersal.persistence.in_memory import InMemoryTimeoutManager
 from mersal.pipeline import MessageContext
+from mersal.retry import RetryStrategySettings
 from mersal.routing.default import DefaultRouterRegistrationConfig
 from mersal.serialization.identity_serializer import IdentitySerializer
 from mersal.testing.core.test_doubles.messages.logical_message_builder import DummyMessage
@@ -256,7 +257,12 @@ class TestDeferWithTimeoutManager:
             return handler
 
         activator.register(DummyMessage, handler_factory)
-        receiver = _app(network, "receiver", activator=activator)
+        receiver = _app(
+            network,
+            "receiver",
+            activator=activator,
+            retry_strategy_settings=RetryStrategySettings(retry_delay=0),
+        )
         sender = _app(network, "sender", timeouts=TimeoutsConfig(external_timeout_manager_address="receiver"))
 
         await receiver.start()

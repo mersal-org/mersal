@@ -61,7 +61,9 @@ async def run_apps(
         liveness_timeout: heartbeat age in seconds beyond which an app is
             reported unresponsive; None disables the watcher. Must exceed
             the transport's receive bound plus the backoff strategy's
-            longest delay, or idle apps will be falsely reported.
+            longest delay, or idle apps will be falsely reported. The same
+            goes for the time a message can take up a parallelism slot: the
+            slowest handler, and ``RetryStrategySettings.max_retry_delay``.
         liveness_check_interval: seconds between liveness checks; defaults
             to a quarter of the timeout.
         on_unresponsive: sync or async callable invoked with (app,

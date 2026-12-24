@@ -33,6 +33,19 @@ The default retry strategy is implemented in the ``DefaultRetryStrategy`` class,
 
 Committing the message's :class:`TransactionContext <.transport.TransactionContext>` is part of handling it. If the commit fails (e.g. a :doc:`unit of work </usage/unit_of_work>` can't be committed or the :doc:`outbox </usage/outbox>` can't be saved), it counts as a failure of the message, exactly like an exception raised by a handler.
 
+Retry Delay
+"""""""""""
+
+A failed message is retried after ``RetryStrategySettings.retry_delay`` (1 second by default), which doubles with each failure up to ``max_retry_delay`` (30 seconds). With the default of 5 attempts, a message is deadlettered after about 15 seconds of failures. If sending it to the error queue fails, that's retried with the same delays, and the message is handled again each time.
+
+The app holds on to the message while waiting, after rolling back its transaction:
+
+- The wait takes up one of the app's ``max_parallelism`` slots. With the default of 1, no other message is handled in the meantime. Raise ``max_parallelism``, or lower ``retry_delay``, if one failing message shouldn't hold up the others.
+- If ``run_apps`` is given a ``liveness_timeout``, it should be longer than ``max_retry_delay``, or an app waiting to retry can be reported as unresponsive.
+- Stopping the app ends the wait, and the message is returned to its queue.
+
+Set ``retry_delay=0`` to retry immediately. When creating a ``DefaultRetryStrategy`` yourself, pass ``retry_delay`` to it instead; it doesn't use these settings and has no delay by default.
+
 Customizing Error Handling
 """""""""""""""""""""""""""
 

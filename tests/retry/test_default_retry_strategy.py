@@ -3,6 +3,7 @@ from collections.abc import Callable
 from typing import Any, Literal
 
 import pytest
+from anyio import CancelScope, move_on_after
 
 from mersal.logging.null_logger import NullLogger
 from mersal.messages import TransportMessage
@@ -377,6 +378,42 @@ class TestDefaultRetryStrategy:
         assert_message_in_error_queue(deadlettered, message_id)
         assertion_helper.assert_committed(False)
         assertion_helper.assert_ack(deadlettered)
+
+    @pytest.mark.parametrize(
+        ("attempts", "delay"),
+        [(1, 1), (2, 2), (3, 4), (4, 8), (6, 30), (5000, 30)],
+    )
+    async def test_retry_delay_doubles_up_to_a_limit(
+        self,
+        attempts: int,
+        delay: float,
+        subject: DefaultRetryStep,
+        incoming_step_context: IncomingStepContext,
+        transaction_context: DefaultTransactionContext,
+        error_tracker: ErrorTrackerTestDouble,
+        message_id: uuid.UUID,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        delays: list[float] = []
+
+        def record_delay(seconds: float) -> CancelScope:
+            delays.append(seconds)
+            return move_on_after(0)
+
+        async def next_step():
+            raise ValueError()
+
+        monkeypatch.setattr("mersal.retry.default_retry_step.move_on_after", record_delay)
+        subject.retry_delay = 1
+        subject.max_retry_delay = 30
+        error_tracker.maximum_failure_times = attempts + 1
+        error_tracker.errors[message_id] = [ValueError()] * (attempts - 1)
+
+        await subject(incoming_step_context, next_step)
+        assert delays == []
+        await transaction_context.complete()
+
+        assert delays == [delay]
 
     @pytest.mark.parametrize("failure", ["final_attempt", "fail_fast", "commit"])
     async def test_nacks_when_the_error_handler_throws(
