@@ -9,7 +9,11 @@ __all__ = ("DueMessagesSender",)
 
 
 class DueMessagesSender:
-    """Periodically sends due deferred messages to their recipients."""
+    """Periodically sends due deferred messages to their recipients.
+
+    Each check sends batches until none are due. A batch with a failure ends the check,
+    so a failing message is retried at most once per `poll_interval`.
+    """
 
     def __init__(
         self,
@@ -41,18 +45,26 @@ class DueMessagesSender:
         await self._task.stop()
 
     async def send_due_messages(self) -> None:
+        while await self._send_next_batch():
+            pass
+
+    async def _send_next_batch(self) -> bool:
+        """Send a batch, returning whether it had messages and all of them were sent."""
+        failed = False
         async with self._timeout_manager.get_due_messages() as due_messages:
             for due_message in due_messages:
                 try:
                     await self._send(due_message.message)
                 except Exception:
                     # Left in the storage; retried on the next run.
+                    failed = True
                     self._logger.exception(
                         "timeouts.due_message.send.error",
                         message_id=due_message.message.headers.message_id,
                     )
                     continue
                 await due_message.mark_as_completed()
+            return bool(due_messages) and not failed
 
     async def _send(self, message: TransportMessage) -> None:
         headers = MessageHeaders(message.headers)

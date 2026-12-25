@@ -33,6 +33,8 @@ __all__ = ("OutboxPlugin",)
 class OutboxPlugin(Plugin):
     def __init__(self, config: OutboxConfig):
         self._outbox_storage = config.storage
+        self._forward = config.forward
+        self._forwarding_period = config.forwarding_period
 
     def __call__(self, configurator: StandardConfigurator) -> None:
         def decorate_transport(configurator: StandardConfigurator) -> OutboxTransportDecorator:
@@ -54,6 +56,7 @@ class OutboxPlugin(Plugin):
                 configurator.get(Transport),  # type: ignore[type-abstract]
                 configurator.get(OutboxStorage),  # type: ignore[type-abstract]
                 logger=logger,
+                forwarding_period=self._forwarding_period,
             )
 
         def register_outbox_storage(
@@ -84,14 +87,12 @@ class OutboxPlugin(Plugin):
             startup_hooks: list[Callable[[StandardConfigurator], LifespanHook]] = [log_skip]
             shutdown_hooks: list[Callable[[StandardConfigurator], LifespanHook]] = []
         else:
-            configurator.register(OutboxForwarder, register_forwarder)
-            startup_hooks = [
-                lambda config: AsyncCallable(self._outbox_storage),
-                lambda config: AsyncCallable(config.get(OutboxForwarder).start),
-            ]
-            shutdown_hooks = [
-                lambda config: AsyncCallable(config.get(OutboxForwarder).stop),
-            ]
+            startup_hooks = [lambda config: AsyncCallable(self._outbox_storage)]
+            shutdown_hooks = []
+            if self._forward:
+                configurator.register(OutboxForwarder, register_forwarder)
+                startup_hooks.append(lambda config: AsyncCallable(config.get(OutboxForwarder).start))
+                shutdown_hooks.append(lambda config: AsyncCallable(config.get(OutboxForwarder).stop))
 
         plugin = LifespanHooksRegistrationPluginConfig(
             on_startup_hooks=startup_hooks,

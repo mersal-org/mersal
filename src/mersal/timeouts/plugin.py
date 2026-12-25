@@ -55,15 +55,15 @@ class TimeoutsPlugin(Plugin):
             )
 
         configurator.register(TimeoutManager, lambda _: storage)
-        configurator.register(DueMessagesSender, register_sender)
 
         startup_hooks: list[Callable[[StandardConfigurator], LifespanHook]] = [
             lambda config: AsyncCallable(config.get(TimeoutManager)),  # type: ignore[type-abstract]
-            lambda config: AsyncCallable(config.get(DueMessagesSender).start),
         ]
-        shutdown_hooks: list[Callable[[StandardConfigurator], LifespanHook]] = [
-            lambda config: AsyncCallable(config.get(DueMessagesSender).stop),
-        ]
+        shutdown_hooks: list[Callable[[StandardConfigurator], LifespanHook]] = []
+        if self._config.send_due:
+            configurator.register(DueMessagesSender, register_sender)
+            startup_hooks.append(lambda config: AsyncCallable(config.get(DueMessagesSender).start))
+            shutdown_hooks.append(lambda config: AsyncCallable(config.get(DueMessagesSender).stop))
         LifespanHooksRegistrationPluginConfig(
             on_startup_hooks=startup_hooks,
             on_shutdown_hooks=shutdown_hooks,

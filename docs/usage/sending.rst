@@ -166,6 +166,8 @@ Deferred messages are then sent to the app's own address. When the app receives 
 
     It fetches due messages with ``SELECT ... FOR UPDATE SKIP LOCKED``, so several instances of the timeout manager app can share the table without sending a message twice.
 
+    When many apps share the table, one that checks it is enough. Pass ``send_due=False`` to the others: they still store the deferred messages they receive, and the app that checks sends them all. If no running app checks, nothing is sent.
+
 Instead of every app storing its own deferred messages, one app can be the timeout manager for others, which point to it:
 
 .. code-block:: python

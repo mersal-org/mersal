@@ -245,6 +245,40 @@ class TestDeferWithTimeoutManager:
 
         assert len(timeout_manager) == 0
 
+    async def test_an_app_that_does_not_send_due_messages_leaves_them_to_one_that_does(self):
+        network = InMemoryNetwork()
+        activator = BuiltinHandlerActivator()
+        received: list[DummyMessage] = []
+
+        def handler_factory(_: MessageContext, __: Mersal) -> Any:
+            async def handler(message: DummyMessage) -> None:
+                received.append(message)
+
+            return handler
+
+        activator.register(DummyMessage, handler_factory)
+        timeout_manager = InMemoryTimeoutManager()
+        app = _app(
+            network,
+            "app",
+            activator=activator,
+            timeouts=TimeoutsConfig(storage=timeout_manager, poll_interval=0.05, send_due=False),
+        )
+        relay = _app(network, "relay", timeouts=TimeoutsConfig(storage=timeout_manager, poll_interval=0.05))
+
+        async with app:
+            await app.defer_local(timedelta(milliseconds=50), DummyMessage())
+            await anyio.sleep(0.5)
+            assert len(timeout_manager) == 1
+            assert received == []
+
+            async with relay:
+                with anyio.fail_after(3):
+                    while not received:
+                        await anyio.sleep(0.02)
+
+        assert len(timeout_manager) == 0
+
     async def test_receiving_a_deferred_message_without_a_timeout_manager_does_not_handle_it(self):
         network = InMemoryNetwork()
         activator = BuiltinHandlerActivator()

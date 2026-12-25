@@ -26,7 +26,13 @@ class TimeoutsConfig:
     """Address of another app that hosts the timeout manager. Deferred messages
     (including ones this app receives) are sent there."""
     poll_interval: float = 1
-    """Seconds between checks for due messages (only with `storage`)."""
+    """Seconds between checks for due messages (only with `send_due`)."""
+    send_due: bool = True
+    """Send the messages in `storage` that are due, whichever app stored them.
+
+    When several apps share a storage, one that sends is enough: set this to False in the
+    others so they don't all check it. They still store the deferred messages they
+    receive. Nothing is sent unless a running app sends (only with `storage`)."""
 
     def __post_init__(self) -> None:
         if (self.storage is None) == (self.external_timeout_manager_address is None):

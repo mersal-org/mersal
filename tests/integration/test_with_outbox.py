@@ -9,6 +9,7 @@ from mersal.core import run_apps
 from mersal.core.app import Mersal
 from mersal.idempotency import MessageTracker
 from mersal.outbox.config import OutboxConfig
+from mersal.outbox.outbox_forwarder import OutboxForwarder
 from mersal.outbox.outbox_storage import OutboxStorage
 from mersal.outbox.plugin import OutboxPlugin
 from mersal.persistence.in_memory.in_memory_message_tracker import (
@@ -88,6 +89,43 @@ class TestOutboxIntegration:
             assert handler_for_message_a.count == 1
             assert handler_for_message_b.count == 1
             stop.set()
+
+    async def test_an_app_that_does_not_forward_leaves_its_messages_to_one_that_does(self):
+        network = InMemoryNetwork()
+        outbox_storage = OutboxStorageTestDouble()
+        handler = MessageHandlerThatCounts()
+        activator = BuiltinHandlerActivator()
+        activator.register(
+            MessageThatSendsMultipleMessages,
+            lambda _, mersal: MessageHandlerThatSendsLocalMessages(mersal=mersal),
+        )
+        activator.register(BasicMessageA, lambda _, __: handler)
+        app = Mersal(
+            "app",
+            activator,
+            plugins=[InMemoryTransportPluginConfig(network, "app").plugin],
+            outbox=OutboxConfig(storage=outbox_storage, forward=False),
+        )
+        relay = Mersal(
+            "relay",
+            BuiltinHandlerActivator(),
+            plugins=[InMemoryTransportPluginConfig(network, "relay").plugin],
+            outbox=OutboxConfig(storage=outbox_storage, forwarding_period=0.05),
+        )
+        assert not app.configurator.is_registered(OutboxForwarder)
+
+        async with app:
+            await app.send_local(MessageThatSendsMultipleMessages(sent_messages=[BasicMessageA()]))
+            await anyio.sleep(1.3)
+            assert len(outbox_storage.saved_outgoing_messages) == 1
+            assert handler.count == 0
+
+            async with relay:
+                with anyio.fail_after(3):
+                    while not handler.count:
+                        await anyio.sleep(0.02)
+
+        assert handler.count == 1
 
     async def test_message_is_deadlettered_when_the_outbox_cannot_be_saved(self):
         class FailingOutboxStorage(OutboxStorageTestDouble):

@@ -1,5 +1,8 @@
+from collections.abc import AsyncGenerator, Sequence
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
+import anyio
 import pytest
 
 from mersal.logging import NullLogger
@@ -7,7 +10,7 @@ from mersal.messages import MessageHeaders, TransportMessage
 from mersal.persistence.in_memory import InMemoryTimeoutManager
 from mersal.testing.core.test_doubles import TransportMessageBuilder
 from mersal.threading.anyio.anyio_periodic_async_task_factory import AnyIOPeriodicTaskFactory
-from mersal.timeouts import DueMessagesSender
+from mersal.timeouts import DueMessage, DueMessagesSender
 from mersal.transport import TransactionContext
 from mersal.transport.base_transport import BaseTransport
 
@@ -50,6 +53,15 @@ def _subject(transport: RecordingTransport, timeout_manager: InMemoryTimeoutMana
     return DueMessagesSender(AnyIOPeriodicTaskFactory(logger=logger), transport, timeout_manager, logger)
 
 
+class OneAtATimeTimeoutManager(InMemoryTimeoutManager):
+    """Provides due messages in batches of one."""
+
+    @asynccontextmanager
+    async def get_due_messages(self) -> AsyncGenerator[Sequence[DueMessage]]:
+        async with super().get_due_messages() as due_messages:
+            yield due_messages[:1]
+
+
 class TestDueMessagesSender:
     async def test_sends_due_messages_to_their_recipient_without_defer_headers(self):
         timeout_manager = InMemoryTimeoutManager()
@@ -87,4 +99,25 @@ class TestDueMessagesSender:
         await _subject(transport, timeout_manager).send_due_messages()
 
         assert [address for address, _ in transport.sent] == ["recipient"]
+        assert len(timeout_manager) == 1
+
+    async def test_sends_every_due_batch_in_one_check(self):
+        timeout_manager = OneAtATimeTimeoutManager()
+        transport = RecordingTransport()
+        for seconds in (3, 2, 1):
+            await _store(timeout_manager, _deferred_message(str(seconds), timedelta(seconds=-seconds)))
+
+        await _subject(transport, timeout_manager).send_due_messages()
+
+        assert [address for address, _ in transport.sent] == ["3", "2", "1"]
+        assert len(timeout_manager) == 0
+
+    async def test_a_failing_message_ends_the_check(self):
+        timeout_manager = OneAtATimeTimeoutManager()
+        transport = RecordingTransport(fail_for={"broken"})
+        await _store(timeout_manager, _deferred_message("broken", timedelta(seconds=-1)))
+
+        with anyio.fail_after(2):
+            await _subject(transport, timeout_manager).send_due_messages()
+
         assert len(timeout_manager) == 1
