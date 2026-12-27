@@ -57,7 +57,7 @@ jobs:
           python-version: ${{ inputs.python-version }}
 
       - name: Install mise
-        uses: jdx/mise-action@v5.2.10
+        uses: jdx/mise-action@v5.7.0
         with:
           install: false
           cache: true
